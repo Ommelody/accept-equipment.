@@ -638,13 +638,13 @@
     <div class="card shadow-sm">
       <div class="card-header">
         <span class="hd-ic"><i class="bi bi-cart4"></i></span>
-        <div class="hd-tt">ข้อมูลการซื้อ<small>ค้นหารายการอัตโนมัติจากเลขที่ PO</small></div>
+        <div class="hd-tt">ข้อมูลการซื้อ<small>ค้นหารายการอัตโนมัติจากเลขที่ PO หรือ GRPO</small></div>
       </div>
       <div class="card-body row g-3">
         <div class="col-md-3" style="position:relative;">
-          <label class="form-label">เลขที่ PO</label>
+          <label class="form-label">เลขที่ PO / GRPO</label>
           <div class="input-group">
-            <input type="text" id="po_no" name="po_no" class="form-control" placeholder="พิมพ์เลข PO หรือคลิกเลือกวันที่" onclick="if(!this.value) openPoCalendar()">
+            <input type="text" id="po_no" name="po_no" class="form-control" placeholder="พิมพ์เลข PO / GRPO หรือคลิกเลือกวันที่" onclick="if(!this.value) openPoCalendar()">
             <button class="btn btn-outline-light" type="button" onclick="openPoCalendar()" title="เลือกวันที่"><i class="bi bi-calendar3"></i></button>
             <button class="btn btn-orange" type="button" onclick="handleSearchPO()"><i class="bi bi-search"></i></button>
           </div>
@@ -692,7 +692,7 @@
       </div>
       <div class="mb-3 text-muted" style="font-size:.88rem;line-height:1.8;">
         <i class="bi bi-funnel me-1"></i> ระบบจะเก็บเฉพาะแถวที่ <b class="text-orange">Prefix String = GPO หรือ GPD</b> และ <b class="text-orange">Item No. ขึ้นต้นด้วย 8</b> เท่านั้น<br>
-        <i class="bi bi-arrow-repeat me-1"></i> นำเข้าต่อจากเดิม (ไม่ลบข้อมูลเก่า) แถวซ้ำ (Document Number + No.) จะถูกข้ามอัตโนมัติ
+        <i class="bi bi-arrow-repeat me-1"></i> นำเข้าต่อจากเดิม (ไม่ลบข้อมูลเก่า) แถวซ้ำ (Prefix + Document Number + No.) จะถูกข้ามอัตโนมัติ · รองรับทั้งไฟล์ Purchase Order และ Goods Receipt PO
       </div>
       <label class="form-label">เลือกไฟล์ Excel (.xlsx)</label>
       <input type="file" id="poFile" accept=".xlsx,.xls" class="form-control mb-3">
@@ -1304,14 +1304,14 @@
       for (let i = 1; i < all.length; i++) {
         const r = all[i];
         const pf = String(r[cPrefix]||'').trim().toUpperCase();
-        if (pf !== 'GPO' && pf !== 'GPD') continue;
+        if (pf !== 'POO' && pf !== 'POD' && pf !== 'GPO' && pf !== 'GPD') continue; // POO/POD = ไฟล์ Purchase Order, GPO/GPD = ไฟล์ Goods Receipt PO
         if (!String(r[cItem]||'').trim().startsWith('8')) continue;
         const row = new Array(PO_COLS).fill(''); for (let c = 0; c < PO_COLS; c++) row[c] = r[c] == null ? '' : String(r[c]).trim();
         kept.push(row);
         const d = parseAnyDate(r[cPost]); if (d) { if (!minD || d < minD) minD = d; if (!maxD || d > maxD) maxD = d; }
       }
       prog.html('');
-      if (!kept.length) { btn.prop('disabled', false); return Swal.fire('ไม่พบข้อมูลที่เข้าเงื่อนไข','ไม่มีแถวที่ Prefix เป็น GPO/GPD และ Item No. ขึ้นต้นด้วย 8','info'); }
+      if (!kept.length) { btn.prop('disabled', false); return Swal.fire('ไม่พบข้อมูลที่เข้าเงื่อนไข','ไม่มีแถวที่ Prefix เป็น POO/POD/GPO/GPD และ Item No. ขึ้นต้นด้วย 8','info'); }
       poParsed = { file:f.name, read:all.length-1, kept, header:header.slice(0, PO_COLS), min:minD?iso(minD):'', max:maxD?iso(maxD):'' };
       let warn = '';
       const prev = window.__lastPosting ? parseAnyDate(window.__lastPosting) : null;
@@ -1320,7 +1320,7 @@
         else if ((minD - prev) / 86400000 > 1) warn = '<div class="mt-2" style="color:#FBBF24;"><i class="bi bi-exclamation-triangle me-1"></i>ไฟล์เริ่มที่ '+thDate(iso(minD))+' แต่ครั้งก่อนถึง '+thDate(iso(prev))+' อาจมีช่วงวันที่ขาดหาย</div>';
       }
       $('#prevSummary').html('<div class="p-3" style="background:var(--accent-soft);border:1px solid var(--border-2);border-radius:14px;line-height:1.9;color:var(--text);">'
-        + '<i class="bi bi-file-earmark-excel me-1"></i> <b>'+f.name+'</b><br>อ่านทั้งหมด <b>'+(all.length-1).toLocaleString()+'</b> แถว · เข้าเงื่อนไข (GPO/GPD · Item 8xxx) <b class="text-orange">'+kept.length.toLocaleString()+'</b> แถว<br>Posting Date: <b>'+thDate(poParsed.min)+' – '+thDate(poParsed.max)+'</b>'+warn+'</div>');
+        + '<i class="bi bi-file-earmark-excel me-1"></i> <b>'+f.name+'</b><br>อ่านทั้งหมด <b>'+(all.length-1).toLocaleString()+'</b> แถว · เข้าเงื่อนไข (POO/POD/GPO/GPD · Item 8xxx) <b class="text-orange">'+kept.length.toLocaleString()+'</b> แถว<br>Posting Date: <b>'+thDate(poParsed.min)+' – '+thDate(poParsed.max)+'</b>'+warn+'</div>');
       prevPg = 0; renderPrev(); $('#importPreview').removeClass('d-none');
     } catch(err){
       prog.html(''); Swal.fire('เกิดข้อผิดพลาด', String(err && err.message || err), 'error');
@@ -1468,7 +1468,7 @@
 
   function handleSearchPO() {
     const po = $('#po_no').val();
-    if(!po) return Swal.fire('แจ้งเตือน','กรุณาใส่เลข PO','warning');
+    if(!po) return Swal.fire('แจ้งเตือน','กรุณาใส่เลข PO หรือ GRPO','warning');
 
     Swal.fire({ title: 'กำลังค้นหา...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     google.script.run.withSuccessHandler(res => {
@@ -1481,6 +1481,8 @@
           for (let k = 1; k <= cnt; k++) addItem(Object.assign({}, item, { seq: cnt > 1 ? k : 0, total: cnt }));
         });
         Swal.close();
+        if (res.matchedBy) Swal.fire({ toast: true, position: 'top-end', icon: 'success', showConfirmButton: false, timer: 3500,
+          title: res.matchedBy === 'PO' ? 'พบเลข PO ' + po : res.matchedBy === 'GRPO' ? 'พบเลข GRPO ' + po : 'พบจากเลขอ้างอิง ' + po + (res.docNos && res.docNos.length ? ' (เอกสาร: ' + res.docNos.join(', ') + ')' : '') });
       } else {
         Swal.fire({ icon: 'error', title: 'ไม่พบข้อมูล', text: res.message });
       }
