@@ -638,13 +638,13 @@
     <div class="card shadow-sm">
       <div class="card-header">
         <span class="hd-ic"><i class="bi bi-cart4"></i></span>
-        <div class="hd-tt">ข้อมูลการซื้อ<small>ค้นหารายการอัตโนมัติจากเลขที่ PO หรือ GRPO</small></div>
+        <div class="hd-tt">ข้อมูลการซื้อ<small>ค้นหารายการอัตโนมัติจากเลขที่ PO</small></div>
       </div>
       <div class="card-body row g-3">
         <div class="col-md-3" style="position:relative;">
-          <label class="form-label">เลขที่ PO / GRPO</label>
+          <label class="form-label">เลขที่ PO</label>
           <div class="input-group">
-            <input type="text" id="po_no" name="po_no" class="form-control" placeholder="พิมพ์เลข PO / GRPO หรือคลิกเลือกวันที่" onclick="if(!this.value) openPoCalendar()">
+            <input type="text" id="po_no" name="po_no" class="form-control" placeholder="พิมพ์เลข PO หรือคลิกเลือกวันที่" onclick="if(!this.value) openPoCalendar()">
             <button class="btn btn-outline-light" type="button" onclick="openPoCalendar()" title="เลือกวันที่"><i class="bi bi-calendar3"></i></button>
             <button class="btn btn-orange" type="button" onclick="handleSearchPO()"><i class="bi bi-search"></i></button>
           </div>
@@ -1468,7 +1468,7 @@
 
   function handleSearchPO() {
     const po = $('#po_no').val();
-    if(!po) return Swal.fire('แจ้งเตือน','กรุณาใส่เลข PO หรือ GRPO','warning');
+    if(!po) return Swal.fire('แจ้งเตือน','กรุณาใส่เลข PO','warning');
 
     Swal.fire({ title: 'กำลังค้นหา...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     google.script.run.withSuccessHandler(res => {
@@ -1481,8 +1481,6 @@
           for (let k = 1; k <= cnt; k++) addItem(Object.assign({}, item, { seq: cnt > 1 ? k : 0, total: cnt }));
         });
         Swal.close();
-        if (res.matchedBy) Swal.fire({ toast: true, position: 'top-end', icon: 'success', showConfirmButton: false, timer: 3500,
-          title: res.matchedBy === 'PO' ? 'พบเลข PO ' + po : res.matchedBy === 'GRPO' ? 'พบเลข GRPO ' + po : 'พบจากเลขอ้างอิง ' + po + (res.docNos && res.docNos.length ? ' (เอกสาร: ' + res.docNos.join(', ') + ')' : '') });
       } else {
         Swal.fire({ icon: 'error', title: 'ไม่พบข้อมูล', text: res.message });
       }
