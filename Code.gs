@@ -28,7 +28,7 @@ function doPost(e) {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (!p.action) {
-    return json_({ ok: true, service: 'ASSET System API', time: new Date().toISOString() });
+    return json_({ ok: true, service: 'ASSET System API', version: 'v3d-po-only-search', actions: Object.keys(API), time: new Date().toISOString() });
   }
   try {
     const fn = API[p.action];
@@ -63,6 +63,7 @@ const API = {
   getImportStatus: getImportStatus,
   getReportData: getReportData,
   listPOsByDate: listPOsByDate,
+  getPODatesInMonth: getPODatesInMonth,
   generateFixedAssetNumbers: generateFixedAssetNumbers,
   importRunningMax: importRunningMax
 };
@@ -110,7 +111,7 @@ function updatePOData(dataArray) {
   }
 }
 
-// นำเข้า PO แบบต่อท้าย (ข้ามแถวซ้ำ: Document Number + No.) — ข้อมูลเก็บเป็นข้อความเพื่อคงรูปแบบวันที่/รหัส
+// นำเข้า PO แบบต่อท้าย (ข้ามแถวซ้ำ: Prefix + Document Number + No.) — ข้อมูลเก็บเป็นข้อความเพื่อคงรูปแบบวันที่/รหัส
 function importPORows(rows, header) {
   const lock = LockService.getScriptLock();
   try {
@@ -126,13 +127,14 @@ function importPORows(rows, header) {
     }
     const seen = {};
     if (last >= 1) {
+      const p = sh.getRange(1, 3, last, 1).getDisplayValues();
       const d = sh.getRange(1, 4, last, 1).getDisplayValues();
       const n = sh.getRange(1, 15, last, 1).getDisplayValues();
-      for (let i = 0; i < last; i++) seen[d[i][0] + '|' + n[i][0]] = 1;
+      for (let i = 0; i < last; i++) seen[p[i][0] + '|' + d[i][0] + '|' + n[i][0]] = 1;
     }
     const add = []; let skipped = 0;
     rows.forEach(function (r) {
-      const k = r[3] + '|' + r[14];
+      const k = r[2] + '|' + r[3] + '|' + r[14];
       if (seen[k]) { skipped++; return; }
       seen[k] = 1;
       add.push(r.concat(new Array(W).fill('')).slice(0, W).map(String));
@@ -195,13 +197,27 @@ function getReportData() {
   }
 }
 
+// แถวที่เป็น GRPO (Prefix GPO/GPD) — ไม่นำมาใช้ค้นหา เพราะเลข GRPO อาจซ้ำกับเลข PO
+function isGrpoRow_(r) {
+  return /^GP/i.test(String(r[2] || '').trim());
+}
+
+// ค้นหาด้วยเลข PO เท่านั้น (Document Number คอลัมน์ D ของแถว Prefix POO/POD) — ข้ามแถว GRPO
 function searchPO(poNumber) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const poSheet = ss.getSheetByName('Data_PO');
   if (!poSheet) return { success: false, message: 'ไม่พบชีท Data_PO กรุณานำเข้าข้อมูลก่อน' };
 
+  const q = String(poNumber || '').trim().toUpperCase();
+  if (!q) return { success: false, message: 'กรุณาใส่เลข PO' };
+
   const data = poSheet.getDataRange().getDisplayValues();
-  const results = data.filter(r => r[3] === poNumber);
+  const results = [];
+  for (var i = 1; i < data.length; i++) {
+    var r = data[i];
+    if (isGrpoRow_(r)) continue;
+    if (String(r[3]).trim().toUpperCase() === q) results.push(r);
+  }
 
   if (results.length > 0) {
     const items = results.map(r => ({
@@ -218,6 +234,10 @@ function searchPO(poNumber) {
 }
 
 // รายการ PO ตามวันที่ (คอลัมน์ G = วันที่ในเอกสาร) — dateStr รูปแบบ yyyy-mm-dd
+function toIso_(v) {
+  if (v instanceof Date) return isNaN(v) ? null : Utilities.formatDate(v, 'Asia/Bangkok', 'yyyy-MM-dd');
+  return parseDateLoose_(v);
+}
 function parseDateLoose_(s) {
   s = String(s || '').trim(); if (!s) return null;
   var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/), d, mo, y;
@@ -227,14 +247,34 @@ function parseDateLoose_(s) {
   return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
 }
 
+// วันที่ในเดือนที่มี PO (ใช้ Posting Date คอลัมน์ G ของ Data_PO) — ym = 'yyyy-mm'
+function getPODatesInMonth(ym) {
+  try {
+    const poSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Data_PO');
+    if (!poSheet) return { success: true, days: {} };
+    const col = poSheet.getRange(1, 3, poSheet.getLastRow(), 5).getValues(); // C..G : [0]=Prefix, [4]=Posting Date
+    const days = {};
+    for (var i = 1; i < col.length; i++) {
+      if (/^GP/i.test(String(col[i][0] || '').trim())) continue;
+      var d = toIso_(col[i][4]);
+      if (d && d.slice(0, 7) === ym) { var k = +d.slice(8); days[k] = (days[k] || 0) + 1; }
+    }
+    return { success: true, days: days };
+  } catch (e) {
+    return { success: false, message: e.toString() };
+  }
+}
+
 function listPOsByDate(dateStr) {
   try {
     const poSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Data_PO');
     if (!poSheet) return { success: false, message: 'ไม่พบชีท Data_PO กรุณานำเข้าข้อมูลก่อน' };
     const data = poSheet.getDataRange().getDisplayValues();
+    const dates = poSheet.getRange(1, 7, poSheet.getLastRow(), 1).getValues();
     const map = {}, order = [];
     for (var i = 1; i < data.length; i++) {
-      if (parseDateLoose_(data[i][6]) !== dateStr) continue;
+      if (isGrpoRow_(data[i])) continue;
+      if (toIso_(dates[i][0]) !== dateStr) continue;
       var po = data[i][3]; if (!po) continue;
       if (!map[po]) { map[po] = { po: po, vendor: data[i][10], count: 0 }; order.push(po); }
       map[po].count++;
